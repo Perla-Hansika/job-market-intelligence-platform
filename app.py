@@ -2,7 +2,7 @@
 import streamlit as st
 import pandas as pd
 import plotly.express as px
-import gdown
+import requests
 import os
 import re
 
@@ -21,54 +21,102 @@ st.markdown(
     "salary trends and employment insights."
 )
 
-# ---------------- LOAD DATASET ----------------
+# ---------------- DATASET CONFIGURATION ----------------
 
 FILE_ID = "10FOb8h3eJlRQc_pnjcTlyveE5n8-WmHi"
+
 DATA_FILE = "indian_job_market_cleaned.xlsx"
 
-@st.cache_data
+
+# ---------------- LOAD DATASET ----------------
+
+@st.cache_data(show_spinner="Downloading and loading job market dataset...")
+
 def load_data():
 
-    if not os.path.exists(DATA_FILE):
-
-        download_url = (
-            f"https://drive.google.com/uc?id={FILE_ID}"
-        )
-
-        downloaded_file = gdown.download(
-            url=download_url,
-            output=DATA_FILE,
-            quiet=False
-        )
-
-        if downloaded_file is None:
-            raise Exception("Google Drive download failed.")
-
-    if not os.path.exists(DATA_FILE):
-        raise FileNotFoundError("Dataset file not found.")
-
-    data = pd.read_excel(DATA_FILE, engine="openpyxl")
-
-    data.columns = (
-        data.columns
-        .str.strip()
-        .str.lower()
-        .str.replace(" ", "", regex=False)
+    download_url = (
+        f"https://docs.google.com/spreadsheets/d/{FILE_ID}/export?format=xlsx"
     )
 
-    return data
+    temp_file = "dataset_temp.xlsx"
+
+    try:
+
+        # Download Excel file from Google Sheets
+
+        response = requests.get(
+            download_url,
+            timeout=(30, 600),
+            stream=True
+        )
+
+        response.raise_for_status()
+
+        with open(temp_file, "wb") as f:
+
+            for chunk in response.iter_content(
+                chunk_size=1024 * 1024
+            ):
+
+                if chunk:
+                    f.write(chunk)
+
+        # Validate downloaded file
+
+        with open(temp_file, "rb") as f:
+            signature = f.read(4)
+
+        if not signature.startswith(b"PK"):
+
+            raise ValueError(
+                "Downloaded content is not a valid Excel file. "
+                "Check Google Sheets sharing permissions "
+                "and export availability."
+            )
+
+        # Replace old dataset
+
+        os.replace(temp_file, DATA_FILE)
+
+        # Read Excel dataset
+
+        data = pd.read_excel(
+            DATA_FILE,
+            engine="openpyxl"
+        )
+
+        # Clean column names
+
+        data.columns = (
+            data.columns
+            .str.strip()
+            .str.lower()
+            .str.replace(" ", "", regex=False)
+        )
+
+        return data
+
+    finally:
+
+        if os.path.exists(temp_file):
+            os.remove(temp_file)
 
 
 try:
+
     df = load_data()
 
 except Exception as e:
+
     st.error("Unable to load the dataset.")
+
     st.write(
-        "Please check Google Drive sharing permissions "
-        "and dataset availability."
+        "Please check Google Sheets sharing permissions "
+        "and whether the Excel export is accessible."
     )
+
     st.exception(e)
+
     st.stop()
 
 
@@ -82,6 +130,7 @@ for col in [
 ]:
 
     if col in df.columns:
+
         df[col] = pd.to_numeric(
             df[col],
             errors="coerce"
@@ -94,10 +143,16 @@ st.sidebar.header("🔎 Explore Jobs")
 
 filtered_df = df.copy()
 
+
+# Location filter
+
 if "location" in df.columns:
 
     locations = sorted(
-        df["location"].dropna().astype(str).unique()
+        df["location"]
+        .dropna()
+        .astype(str)
+        .unique()
     )
 
     selected_locations = st.sidebar.multiselect(
@@ -106,17 +161,23 @@ if "location" in df.columns:
     )
 
     if selected_locations:
+
         filtered_df = filtered_df[
-            filtered_df["location"].astype(str).isin(
-                selected_locations
-            )
+            filtered_df["location"]
+            .astype(str)
+            .isin(selected_locations)
         ]
 
+
+# Job role filter
 
 if "title" in df.columns:
 
     roles = sorted(
-        df["title"].dropna().astype(str).unique()
+        df["title"]
+        .dropna()
+        .astype(str)
+        .unique()
     )
 
     selected_roles = st.sidebar.multiselect(
@@ -125,10 +186,11 @@ if "title" in df.columns:
     )
 
     if selected_roles:
+
         filtered_df = filtered_df[
-            filtered_df["title"].astype(str).isin(
-                selected_roles
-            )
+            filtered_df["title"]
+            .astype(str)
+            .isin(selected_roles)
         ]
 
 
@@ -144,18 +206,21 @@ c1.metric(
 )
 
 if "companyname" in filtered_df.columns:
+
     c2.metric(
         "Companies",
         f"{filtered_df['companyname'].nunique():,}"
     )
 
 if "location" in filtered_df.columns:
+
     c3.metric(
         "Locations",
         f"{filtered_df['location'].nunique():,}"
     )
 
 if "title" in filtered_df.columns:
+
     c4.metric(
         "Job Titles",
         f"{filtered_df['title'].nunique():,}"
@@ -281,6 +346,7 @@ if "tagsandskills" in filtered_df.columns:
         )
 
     else:
+
         st.info("No skill information available.")
 
 
@@ -332,6 +398,7 @@ if salary_columns:
         )
 
 else:
+
     st.info(
         "Structured salary columns are unavailable."
     )
