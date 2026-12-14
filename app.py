@@ -30,14 +30,24 @@ DATA_FILE = "indian_job_market_cleaned.xlsx"
 def load_data():
 
     if not os.path.exists(DATA_FILE):
-        gdown.download(
-            id=FILE_ID,
-            output=DATA_FILE,
-            quiet=False,
-            fuzzy=True
+
+        download_url = (
+            f"https://drive.google.com/uc?id={FILE_ID}"
         )
 
-    data = pd.read_excel(DATA_FILE)
+        downloaded_file = gdown.download(
+            url=download_url,
+            output=DATA_FILE,
+            quiet=False
+        )
+
+        if downloaded_file is None:
+            raise Exception("Google Drive download failed.")
+
+    if not os.path.exists(DATA_FILE):
+        raise FileNotFoundError("Dataset file not found.")
+
+    data = pd.read_excel(DATA_FILE, engine="openpyxl")
 
     data.columns = (
         data.columns
@@ -48,22 +58,35 @@ def load_data():
 
     return data
 
+
 try:
     df = load_data()
 
 except Exception as e:
     st.error("Unable to load the dataset.")
-    st.write("Please check Google Drive sharing permissions.")
+    st.write(
+        "Please check Google Drive sharing permissions "
+        "and dataset availability."
+    )
     st.exception(e)
     st.stop()
 
+
 # ---------------- DATA PREPARATION ----------------
 
-for col in ["minimumsalary", "maximumsalary",
-            "minimumexperience", "maximumexperience"]:
+for col in [
+    "minimumsalary",
+    "maximumsalary",
+    "minimumexperience",
+    "maximumexperience"
+]:
 
     if col in df.columns:
-        df[col] = pd.to_numeric(df[col], errors="coerce")
+        df[col] = pd.to_numeric(
+            df[col],
+            errors="coerce"
+        )
+
 
 # ---------------- SIDEBAR FILTERS ----------------
 
@@ -89,6 +112,7 @@ if "location" in df.columns:
             )
         ]
 
+
 if "title" in df.columns:
 
     roles = sorted(
@@ -107,13 +131,17 @@ if "title" in df.columns:
             )
         ]
 
+
 # ---------------- KEY METRICS ----------------
 
 st.header("📌 Job Market Overview")
 
 c1, c2, c3, c4 = st.columns(4)
 
-c1.metric("Total Job Postings", f"{len(filtered_df):,}")
+c1.metric(
+    "Total Job Postings",
+    f"{len(filtered_df):,}"
+)
 
 if "companyname" in filtered_df.columns:
     c2.metric(
@@ -133,7 +161,9 @@ if "title" in filtered_df.columns:
         f"{filtered_df['title'].nunique():,}"
     )
 
+
 st.divider()
+
 
 # ---------------- JOB ROLE ANALYSIS ----------------
 
@@ -149,7 +179,10 @@ if "title" in filtered_df.columns:
         .reset_index()
     )
 
-    role_counts.columns = ["Job Role", "Postings"]
+    role_counts.columns = [
+        "Job Role",
+        "Postings"
+    ]
 
     fig = px.bar(
         role_counts,
@@ -160,7 +193,11 @@ if "title" in filtered_df.columns:
         text="Postings"
     )
 
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(
+        fig,
+        use_container_width=True
+    )
+
 
 # ---------------- LOCATION ANALYSIS ----------------
 
@@ -176,7 +213,10 @@ if "location" in filtered_df.columns:
         .reset_index()
     )
 
-    location_counts.columns = ["Location", "Postings"]
+    location_counts.columns = [
+        "Location",
+        "Postings"
+    ]
 
     fig = px.bar(
         location_counts,
@@ -185,7 +225,11 @@ if "location" in filtered_df.columns:
         title="Top 10 Job Locations"
     )
 
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(
+        fig,
+        use_container_width=True
+    )
+
 
 # ---------------- SKILLS ANALYSIS ----------------
 
@@ -197,9 +241,13 @@ if "tagsandskills" in filtered_df.columns:
 
     for value in filtered_df["tagsandskills"].dropna():
 
-        skills = re.split(r"[,;|/\n]", str(value))
+        skills = re.split(
+            r"[,;|/\n]",
+            str(value)
+        )
 
         for skill in skills:
+
             skill = skill.strip()
 
             if skill:
@@ -214,7 +262,10 @@ if "tagsandskills" in filtered_df.columns:
             .reset_index()
         )
 
-        skill_counts.columns = ["Skill", "Frequency"]
+        skill_counts.columns = [
+            "Skill",
+            "Frequency"
+        ]
 
         fig = px.bar(
             skill_counts,
@@ -224,30 +275,43 @@ if "tagsandskills" in filtered_df.columns:
             title="Top 15 Mentioned Skills"
         )
 
-        st.plotly_chart(fig, use_container_width=True)
+        st.plotly_chart(
+            fig,
+            use_container_width=True
+        )
 
     else:
         st.info("No skill information available.")
+
 
 # ---------------- SALARY ANALYSIS ----------------
 
 st.header("💰 Salary Insights")
 
 salary_columns = [
-    col for col in ["minimumsalary", "maximumsalary"]
+    col for col in [
+        "minimumsalary",
+        "maximumsalary"
+    ]
     if col in filtered_df.columns
 ]
 
 if salary_columns:
 
-    salary_data = filtered_df[salary_columns].copy()
+    salary_data = filtered_df[
+        salary_columns
+    ].copy()
 
     for col in salary_columns:
+
         salary_data[col] = pd.to_numeric(
-            salary_data[col], errors="coerce"
+            salary_data[col],
+            errors="coerce"
         )
 
-    st.write("Salary summary based on available dataset values.")
+    st.write(
+        "Salary summary based on available dataset values."
+    )
 
     st.dataframe(
         salary_data.describe().round(2),
@@ -255,33 +319,47 @@ if salary_columns:
     )
 
     if "minimumsalary" in salary_data.columns:
+
         fig = px.histogram(
             salary_data,
             x="minimumsalary",
             title="Minimum Salary Distribution"
         )
 
-        st.plotly_chart(fig, use_container_width=True)
+        st.plotly_chart(
+            fig,
+            use_container_width=True
+        )
 
 else:
-    st.info("Structured salary columns are unavailable.")
+    st.info(
+        "Structured salary columns are unavailable."
+    )
+
 
 # ---------------- EXPERIENCE ANALYSIS ----------------
 
 st.header("🎓 Experience Requirements")
 
 experience_columns = [
-    col for col in ["minimumexperience", "maximumexperience"]
+    col for col in [
+        "minimumexperience",
+        "maximumexperience"
+    ]
     if col in filtered_df.columns
 ]
 
 if experience_columns:
 
-    experience_data = filtered_df[experience_columns].copy()
+    experience_data = filtered_df[
+        experience_columns
+    ].copy()
 
     for col in experience_columns:
+
         experience_data[col] = pd.to_numeric(
-            experience_data[col], errors="coerce"
+            experience_data[col],
+            errors="coerce"
         )
 
     st.dataframe(
@@ -289,23 +367,39 @@ if experience_columns:
         use_container_width=True
     )
 
+
 # ---------------- JOB EXPLORER ----------------
 
 st.header("🔍 Explore Job Postings")
 
-search = st.text_input("Search job title or company")
+search = st.text_input(
+    "Search job title or company"
+)
 
 if search:
 
-    mask = pd.Series(False, index=filtered_df.index)
+    mask = pd.Series(
+        False,
+        index=filtered_df.index
+    )
 
-    for col in ["title", "companyname"]:
+    for col in [
+        "title",
+        "companyname"
+    ]:
+
         if col in filtered_df.columns:
+
             mask |= filtered_df[col].astype(
                 str
-            ).str.contains(search, case=False, na=False)
+            ).str.contains(
+                search,
+                case=False,
+                na=False
+            )
 
     filtered_df = filtered_df[mask]
+
 
 display_columns = [
     col for col in [
@@ -323,6 +417,9 @@ st.dataframe(
     filtered_df[display_columns].head(100),
     use_container_width=True
 )
+
+
+# ---------------- FOOTER ----------------
 
 st.caption(
     "Job Market Intelligence Platform | "
