@@ -3,12 +3,11 @@ import streamlit as st
 import pandas as pd
 import plotly.express as px
 import requests
-
 from io import BytesIO
 
-# --------------------------------------------------
+# ==================================================
 # 1. PAGE CONFIGURATION
-# --------------------------------------------------
+# ==================================================
 
 st.set_page_config(
     page_title="Job Market Intelligence | India",
@@ -17,9 +16,9 @@ st.set_page_config(
     initial_sidebar_state="expanded"
 )
 
-# --------------------------------------------------
-# 2. CUSTOM DARK THEME
-# --------------------------------------------------
+# ==================================================
+# 2. CUSTOM CSS
+# ==================================================
 
 st.markdown("""
 <style>
@@ -37,7 +36,7 @@ st.markdown("""
 [data-testid="stSidebar"] h1,
 [data-testid="stSidebar"] h2,
 [data-testid="stSidebar"] h3 {
-    color: #FFFFFF;
+    color: white;
 }
 
 .main-title {
@@ -53,37 +52,10 @@ st.markdown("""
     margin-bottom: 25px;
 }
 
-.section-title {
-    font-size: 23px;
-    font-weight: 700;
-    color: #FFFFFF;
-    margin-top: 15px;
-    margin-bottom: 15px;
-}
-
-.metric-card {
+div[data-testid="stMetric"] {
     background: linear-gradient(135deg, #172943, #1D3555);
     padding: 20px;
     border-radius: 14px;
-    border: 1px solid #294765;
-}
-
-.metric-label {
-    color: #A8BBD2;
-    font-size: 14px;
-}
-
-.metric-value {
-    color: #FFFFFF;
-    font-size: 27px;
-    font-weight: 800;
-    margin-top: 8px;
-}
-
-div[data-testid="stMetric"] {
-    background: linear-gradient(135deg, #172943, #1D3555);
-    padding: 18px;
-    border-radius: 12px;
     border: 1px solid #294765;
 }
 
@@ -101,6 +73,11 @@ div[data-testid="stMetricValue"] {
     color: #DCE6F3 !important;
 }
 
+div.stButton > button {
+    border-radius: 9px;
+    font-weight: 600;
+}
+
 hr {
     border-color: #263650;
 }
@@ -109,11 +86,12 @@ hr {
 """, unsafe_allow_html=True)
 
 
-# --------------------------------------------------
+# ==================================================
 # 3. DATASET CONNECTION
-# --------------------------------------------------
+# ==================================================
 
 FILE_ID = "10FOb8h3eJlRQc_pnjcTlyveE5n8-WmHi"
+
 
 @st.cache_data(ttl=3600, show_spinner=False)
 def load_data():
@@ -126,7 +104,7 @@ def load_data():
     response = requests.get(url, timeout=600)
     response.raise_for_status()
 
-    # Google Drive endpoint returns CSV content
+    # The current download endpoint returns CSV content
     df = pd.read_csv(
         BytesIO(response.content),
         low_memory=False
@@ -134,7 +112,6 @@ def load_data():
 
     df.columns = df.columns.str.strip()
 
-    # Convert numeric columns
     numeric_columns = [
         "minimumsalary",
         "maximumsalary",
@@ -153,7 +130,8 @@ def load_data():
     return df
 
 
-with st.spinner("Loading Indian job market dataset..."):
+with st.spinner("Loading Indian Job Market Data..."):
+
     try:
         data = load_data()
 
@@ -163,15 +141,21 @@ with st.spinner("Loading Indian job market dataset..."):
         st.stop()
 
 
-# --------------------------------------------------
-# 4. COMMON DATA PREPARATION
-# --------------------------------------------------
+# ==================================================
+# 4. DATA PREPARATION
+# ==================================================
 
 required_columns = [
-    "title", "companyname", "location",
-    "tagsandskills", "experience", "salary",
-    "minimumsalary", "maximumsalary",
-    "minimumexperience", "maximumexperience",
+    "title",
+    "companyname",
+    "location",
+    "tagsandskills",
+    "experience",
+    "salary",
+    "minimumsalary",
+    "maximumsalary",
+    "minimumexperience",
+    "maximumexperience",
     "jobdescription"
 ]
 
@@ -181,19 +165,22 @@ missing_columns = [
 ]
 
 if missing_columns:
-    st.error(f"Missing dataset columns: {missing_columns}")
+    st.error(f"Missing columns: {missing_columns}")
     st.stop()
 
 df = data.copy()
 
 for col in [
-    "title", "companyname", "location",
-    "tagsandskills", "experience", "salary",
+    "title",
+    "companyname",
+    "location",
+    "tagsandskills",
+    "experience",
+    "salary",
     "jobdescription"
 ]:
     df[col] = df[col].fillna("").astype(str).str.strip()
 
-# Average salary in INR, where valid
 df["average_salary"] = (
     df["minimumsalary"] + df["maximumsalary"]
 ) / 2
@@ -204,23 +191,10 @@ df.loc[
     "average_salary"
 ] = None
 
-# Skills extraction
-all_skills = (
-    df["tagsandskills"]
-    .replace("", pd.NA)
-    .dropna()
-    .str.split(r"[,;|/\n]")
-    .explode()
-    .str.strip()
-)
 
-all_skills = all_skills[
-    all_skills.notna() & (all_skills != "")
-]
-
-# --------------------------------------------------
+# ==================================================
 # 5. SIDEBAR NAVIGATION
-# --------------------------------------------------
+# ==================================================
 
 with st.sidebar:
 
@@ -231,21 +205,36 @@ with st.sidebar:
 
     st.markdown("### NAVIGATION")
 
-    page = st.selectbox(
-        "Choose a section",
-        [
-            "Overview",
-            "Job Market Analysis",
-            "Skills Intelligence",
-            "Salary Insights",
-            "Job Explorer"
-        ],
-        label_visibility="collapsed"
-    )
+    navigation = [
+        ("📊", "Overview"),
+        ("📈", "Job Market Analysis"),
+        ("🧠", "Skills Intelligence"),
+        ("💰", "Salary Insights"),
+        ("🔎", "Job Explorer")
+    ]
+
+    # Overview is the default landing page
+    if "page" not in st.session_state:
+        st.session_state.page = "Overview"
+
+    for icon, label in navigation:
+
+        is_active = st.session_state.page == label
+
+        if st.button(
+            f"{icon}   {label}",
+            key=f"nav_{label}",
+            use_container_width=True,
+            type="primary" if is_active else "secondary"
+        ):
+            st.session_state.page = label
+            st.rerun()
+
+    page = st.session_state.page
 
     st.divider()
 
-    st.markdown("### DATASET INFORMATION")
+    st.markdown("### 📂 DATASET INFORMATION")
 
     st.write(f"📊 {len(df):,} Job Records")
     st.write(f"🏢 {df['companyname'].nunique():,} Companies")
@@ -253,12 +242,12 @@ with st.sidebar:
 
     st.divider()
 
-    st.caption("Built with Python, Pandas, Streamlit and Plotly")
+    st.caption("Built with Python | Pandas | Streamlit")
 
 
-# --------------------------------------------------
+# ==================================================
 # 6. GLOBAL FILTERS
-# --------------------------------------------------
+# ==================================================
 
 st.sidebar.markdown("### FILTERS")
 
@@ -267,7 +256,7 @@ location_options = sorted(
 )
 
 selected_locations = st.sidebar.multiselect(
-    "Filter by location",
+    "Select Locations",
     location_options
 )
 
@@ -276,7 +265,7 @@ experience_options = sorted(
 )
 
 selected_experience = st.sidebar.multiselect(
-    "Filter by experience",
+    "Select Experience",
     experience_options
 )
 
@@ -293,18 +282,28 @@ if selected_experience:
     ]
 
 
-# --------------------------------------------------
-# 7. REUSABLE KPI FUNCTION
-# --------------------------------------------------
+# ==================================================
+# 7. REUSABLE FUNCTIONS
+# ==================================================
+
+def show_header(title, description):
+
+    st.markdown(
+        f'<div class="main-title">{title}</div>',
+        unsafe_allow_html=True
+    )
+
+    st.markdown(
+        f'<div class="subtitle">{description}</div>',
+        unsafe_allow_html=True
+    )
+
 
 def show_kpis(frame):
 
     c1, c2, c3, c4 = st.columns(4)
 
-    c1.metric(
-        "Total Job Postings",
-        f"{len(frame):,}"
-    )
+    c1.metric("Total Job Postings", f"{len(frame):,}")
 
     c2.metric(
         "Companies Hiring",
@@ -322,10 +321,6 @@ def show_kpis(frame):
     )
 
 
-# --------------------------------------------------
-# 8. REUSABLE CHART STYLE
-# --------------------------------------------------
-
 def style_chart(fig):
 
     fig.update_layout(
@@ -340,21 +335,16 @@ def style_chart(fig):
     return fig
 
 
-# --------------------------------------------------
-# 9. PAGE 1 - OVERVIEW
-# --------------------------------------------------
+# ==================================================
+# 8. OVERVIEW DASHBOARD
+# ==================================================
 
 if page == "Overview":
 
-    st.markdown(
-        '<div class="main-title">India Job Market Overview 🇮🇳</div>',
-        unsafe_allow_html=True
-    )
-
-    st.markdown(
-        '<div class="subtitle">Understand employment trends, '
-        'hiring patterns and opportunities across India.</div>',
-        unsafe_allow_html=True
+    show_header(
+        "India Job Market Overview 🇮🇳",
+        "Explore employment opportunities, hiring trends "
+        "and workforce insights across India."
     )
 
     show_kpis(filtered_df)
@@ -365,7 +355,7 @@ if page == "Overview":
 
     with col1:
 
-        st.markdown("### Top Job Roles")
+        st.markdown("### 💼 Top Job Roles")
 
         roles = (
             filtered_df["title"]
@@ -396,7 +386,7 @@ if page == "Overview":
 
     with col2:
 
-        st.markdown("### Top Hiring Locations")
+        st.markdown("### 📍 Top Hiring Locations")
 
         locations = (
             filtered_df["location"]
@@ -425,7 +415,7 @@ if page == "Overview":
             use_container_width=True
         )
 
-    st.markdown("### Experience Distribution")
+    st.markdown("### 📈 Experience Distribution")
 
     exp = (
         filtered_df["experience"]
@@ -451,21 +441,16 @@ if page == "Overview":
     )
 
 
-# --------------------------------------------------
-# 10. PAGE 2 - JOB MARKET ANALYSIS
-# --------------------------------------------------
+# ==================================================
+# 9. JOB MARKET ANALYSIS
+# ==================================================
 
 elif page == "Job Market Analysis":
 
-    st.markdown(
-        '<div class="main-title">Job Market Analysis</div>',
-        unsafe_allow_html=True
-    )
-
-    st.markdown(
-        '<div class="subtitle">Explore hiring demand, '
-        'companies and experience requirements.</div>',
-        unsafe_allow_html=True
+    show_header(
+        "Job Market Analysis 📈",
+        "Understand hiring demand, companies and "
+        "experience requirements."
     )
 
     show_kpis(filtered_df)
@@ -476,7 +461,7 @@ elif page == "Job Market Analysis":
 
     with col1:
 
-        st.markdown("### Company-wise Hiring")
+        st.markdown("### 🏢 Company-wise Hiring")
 
         companies = (
             filtered_df["companyname"]
@@ -507,7 +492,7 @@ elif page == "Job Market Analysis":
 
     with col2:
 
-        st.markdown("### Experience Requirements")
+        st.markdown("### 📊 Experience Requirements")
 
         exp = (
             filtered_df["experience"]
@@ -533,7 +518,7 @@ elif page == "Job Market Analysis":
             use_container_width=True
         )
 
-    st.markdown("### Job Postings by Location")
+    st.markdown("### 📍 Job Postings by Location")
 
     loc = (
         filtered_df["location"]
@@ -560,21 +545,16 @@ elif page == "Job Market Analysis":
     )
 
 
-# --------------------------------------------------
-# 11. PAGE 3 - SKILLS INTELLIGENCE
-# --------------------------------------------------
+# ==================================================
+# 10. SKILLS INTELLIGENCE
+# ==================================================
 
 elif page == "Skills Intelligence":
 
-    st.markdown(
-        '<div class="main-title">Skills Intelligence</div>',
-        unsafe_allow_html=True
-    )
-
-    st.markdown(
-        '<div class="subtitle">Discover the skills employers '
-        'mention most frequently.</div>',
-        unsafe_allow_html=True
+    show_header(
+        "Skills Intelligence 🧠",
+        "Discover the most demanded skills "
+        "and understand employer requirements."
     )
 
     show_kpis(filtered_df)
@@ -602,7 +582,7 @@ elif page == "Skills Intelligence":
 
     top_skills.columns = ["Skill", "Mentions"]
 
-    st.markdown("### Most Demanded Skills")
+    st.markdown("### 🔥 Most Demanded Skills")
 
     fig = px.bar(
         top_skills,
@@ -620,94 +600,88 @@ elif page == "Skills Intelligence":
         use_container_width=True
     )
 
-    st.markdown("### Explore Skills by Job Role")
+    st.markdown("### 🎯 Skills by Job Role")
 
     available_roles = sorted(
         [x for x in filtered_df["title"].unique() if x]
     )
 
-    selected_role = st.selectbox(
-        "Choose a job role",
-        available_roles
-    )
+    if available_roles:
 
-    role_data = filtered_df[
-        filtered_df["title"] == selected_role
-    ]
-
-    role_skills = (
-        role_data["tagsandskills"]
-        .replace("", pd.NA)
-        .dropna()
-        .str.split(r"[,;|/\n]")
-        .explode()
-        .str.strip()
-    )
-
-    role_skills = role_skills[
-        role_skills.notna() & (role_skills != "")
-    ]
-
-    role_top = (
-        role_skills.value_counts()
-        .head(15)
-        .reset_index()
-    )
-
-    role_top.columns = ["Skill", "Mentions"]
-
-    if not role_top.empty:
-
-        fig = px.bar(
-            role_top,
-            x="Skill",
-            y="Mentions",
-            color="Mentions",
-            color_continuous_scale="Teal"
+        selected_role = st.selectbox(
+            "Select a Job Role",
+            available_roles
         )
 
-        st.plotly_chart(
-            style_chart(fig),
-            use_container_width=True
+        role_data = filtered_df[
+            filtered_df["title"] == selected_role
+        ]
+
+        role_skills = (
+            role_data["tagsandskills"]
+            .replace("", pd.NA)
+            .dropna()
+            .str.split(r"[,;|/\n]")
+            .explode()
+            .str.strip()
         )
+
+        role_skills = role_skills[
+            role_skills.notna() & (role_skills != "")
+        ]
+
+        role_top = (
+            role_skills.value_counts()
+            .head(15)
+            .reset_index()
+        )
+
+        role_top.columns = ["Skill", "Mentions"]
+
+        if not role_top.empty:
+
+            fig = px.bar(
+                role_top,
+                x="Skill",
+                y="Mentions",
+                color="Mentions",
+                color_continuous_scale="Teal"
+            )
+
+            st.plotly_chart(
+                style_chart(fig),
+                use_container_width=True
+            )
+
+        else:
+            st.info("No skill information available for this role.")
 
     else:
-        st.info("No skill information available for this role.")
+        st.info("No job roles available.")
 
 
-# --------------------------------------------------
-# 12. PAGE 4 - SALARY INSIGHTS
-# --------------------------------------------------
+# ==================================================
+# 11. SALARY INSIGHTS
+# ==================================================
 
 elif page == "Salary Insights":
 
-    st.markdown(
-        '<div class="main-title">Salary Insights</div>',
-        unsafe_allow_html=True
-    )
-
-    st.markdown(
-        '<div class="subtitle">Explore salary distributions '
-        'and compare compensation across opportunities.</div>',
-        unsafe_allow_html=True
+    show_header(
+        "Salary Insights 💰",
+        "Explore compensation patterns and "
+        "salary differences across job opportunities."
     )
 
     salary_df = filtered_df[
         filtered_df["average_salary"].notna()
+        & (filtered_df["average_salary"] > 0)
     ].copy()
-
-    salary_df = salary_df[
-        salary_df["average_salary"] > 0
-    ]
 
     if salary_df.empty:
 
-        st.warning("No valid salary records are available after filtering.")
+        st.warning("No valid salary records are available.")
 
     else:
-
-        avg_salary = salary_df["average_salary"].mean()
-        median_salary = salary_df["average_salary"].median()
 
         c1, c2, c3 = st.columns(3)
 
@@ -718,22 +692,22 @@ elif page == "Salary Insights":
 
         c2.metric(
             "Average Salary",
-            f"₹{avg_salary:,.0f}"
+            f"₹{salary_df['average_salary'].mean():,.0f}"
         )
 
         c3.metric(
             "Median Salary",
-            f"₹{median_salary:,.0f}"
+            f"₹{salary_df['average_salary'].median():,.0f}"
         )
 
         st.caption(
-            "Salary figures are approximate annual INR values derived "
-            "from the dataset's minimum and maximum salary fields."
+            "Approximate annual INR figures derived from the "
+            "dataset's minimum and maximum salary fields."
         )
 
         st.divider()
 
-        st.markdown("### Salary Distribution")
+        st.markdown("### 💹 Salary Distribution")
 
         fig = px.histogram(
             salary_df,
@@ -747,7 +721,7 @@ elif page == "Salary Insights":
             use_container_width=True
         )
 
-        st.markdown("### Salary by Job Role")
+        st.markdown("### 💼 Salary by Job Role")
 
         role_salary = (
             salary_df.groupby("title")["average_salary"]
@@ -775,10 +749,14 @@ elif page == "Salary Insights":
             use_container_width=True
         )
 
-        st.markdown("### Salary vs Experience")
+        st.markdown("### 📈 Salary vs Experience")
+
+        scatter_df = salary_df.dropna(
+            subset=["minimumexperience"]
+        )
 
         fig = px.scatter(
-            salary_df.dropna(subset=["minimumexperience"]),
+            scatter_df,
             x="minimumexperience",
             y="average_salary",
             hover_data=["title", "location"],
@@ -791,25 +769,20 @@ elif page == "Salary Insights":
         )
 
 
-# --------------------------------------------------
-# 13. PAGE 5 - JOB EXPLORER
-# --------------------------------------------------
+# ==================================================
+# 12. JOB EXPLORER
+# ==================================================
 
 elif page == "Job Explorer":
 
-    st.markdown(
-        '<div class="main-title">Job Explorer 🔎</div>',
-        unsafe_allow_html=True
-    )
-
-    st.markdown(
-        '<div class="subtitle">Search and explore job '
-        'opportunities across India.</div>',
-        unsafe_allow_html=True
+    show_header(
+        "Job Explorer 🔎",
+        "Search and explore job opportunities "
+        "from across India."
     )
 
     search = st.text_input(
-        "Search job title, company or skill",
+        "Search Job Title, Company or Skill",
         placeholder="Example: Python, Data Analyst, Infosys..."
     )
 
@@ -834,7 +807,7 @@ elif page == "Job Explorer":
         explorer_df = explorer_df[search_mask]
 
     st.markdown(
-        f"### {len(explorer_df):,} matching job opportunities"
+        f"### {len(explorer_df):,} Matching Job Opportunities"
     )
 
     display_columns = [
@@ -852,20 +825,19 @@ elif page == "Job Explorer":
     )
 
     st.caption(
-        "Showing up to 100 matching records. "
-        "Use the search and sidebar filters to narrow results."
+        "Showing up to 100 matching job records."
     )
 
     st.divider()
 
-    st.markdown("### Job Description Details")
+    st.markdown("### 📄 Job Description Details")
 
     if not explorer_df.empty:
 
         job_choices = explorer_df.head(100)
 
         selected_index = st.selectbox(
-            "Choose a job",
+            "Choose a Job",
             job_choices.index,
             format_func=lambda i: (
                 str(explorer_df.loc[i, "title"])
@@ -884,7 +856,7 @@ elif page == "Job Explorer":
         st.write("**Salary:**", job["salary"])
         st.write("**Required Skills:**", job["tagsandskills"])
 
-        with st.expander("View full job description"):
+        with st.expander("View Full Job Description"):
 
             st.write(
                 job["jobdescription"]
@@ -893,22 +865,23 @@ elif page == "Job Explorer":
             )
 
     else:
-        st.info("No matching jobs found. Try another search.")
+        st.info("No matching jobs found.")
 
 
-# --------------------------------------------------
-# 14. FOOTER
-# --------------------------------------------------
+# ==================================================
+# 13. FOOTER
+# ==================================================
 
 st.divider()
 
-st.markdown(
-    """
-    <div style="text-align:center; color:#94A3B8; padding:15px;">
-        Job Market Intelligence Platform 🇮🇳
-        <br>
-        Built with Python | Pandas | Streamlit | Plotly
-    </div>
-    """,
-    unsafe_allow_html=True
-)
+st.markdown("""
+<div style="
+    text-align:center;
+    color:#94A3B8;
+    padding:15px;
+">
+    <b>Job Market Intelligence Platform 🇮🇳</b>
+    <br>
+    Built with Python | Pandas | Streamlit | Plotly
+</div>
+""", unsafe_allow_html=True)
